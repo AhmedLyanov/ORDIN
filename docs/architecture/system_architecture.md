@@ -4,31 +4,42 @@
 **Category:** API Simulation Platform  
 **Document:** System Architecture  
 **Status:** Proposed  
-**Version:** 1.0
+**Version:** 1.1
 
 ## 1. Purpose
 
-This document describes the system architecture of ORDIN, including application boundaries, internal packages, infrastructure, communication patterns, and runtime execution flow.
+This document describes the system architecture of ORDIN, including application boundaries, internal modules, shared packages, infrastructure, communication patterns, and runtime execution flow.
 
 The architecture is designed around a Monorepo and Docker-first development workflow.
 
 The primary objectives are:
 
 - Maintain clear boundaries between applications and business domains.
-- Keep the API simulation runtime independent from the management dashboard.
+- Separate API management from runtime execution.
 - Reuse shared business logic without duplicating implementations.
-- Support isolated development, testing, and deployment.
+- Support independent development and testing of application modules.
 - Keep the system extensible without introducing unnecessary distributed-system complexity.
+- Provide a reliable foundation for stateful API simulation.
 
 ## 2. Architectural Style
 
 ORDIN follows a **Modular Monolith architecture within a Monorepo**.
 
-The repository contains multiple independently executable applications and shared internal packages.
+The repository contains independently executable applications and reusable internal packages.
 
-Each application has its own entry point, configuration, and execution lifecycle.
+The initial system consists of two applications:
 
-Business logic is organized into domain-oriented packages with explicit public interfaces.
+- Web Dashboard.
+- Backend Server.
+
+The Backend Server contains two logically independent modules:
+
+- Management Module.
+- Runtime Module.
+
+Each application has its own entry point and configuration.
+
+Backend modules have clearly defined responsibilities and must communicate through explicit interfaces.
 
 The initial architecture does not require microservices, message brokers, or distributed service discovery.
 
@@ -36,15 +47,15 @@ The initial architecture does not require microservices, message brokers, or dis
 
 **Modularity**
 
-Each module owns a clearly defined responsibility.
+Each application and module owns a clearly defined responsibility.
 
 **Separation of Concerns**
 
-HTTP handling, business rules, persistence, and response generation must remain separate.
+HTTP handling, business rules, persistence, scenario execution, and response generation must remain separate.
 
 **Runtime Independence**
 
-The API Simulation Runtime must operate independently of the Dashboard and Management API.
+The Runtime Module must operate independently of Dashboard availability and must not depend on active management operations.
 
 **Shared Domain Logic**
 
@@ -52,69 +63,81 @@ Core business rules should be implemented once and reused through internal packa
 
 **Docker-First**
 
-The complete development environment must be reproducible using Docker Compose.
+The development environment must be reproducible using Docker Compose.
 
 **Explicit Dependencies**
 
-Packages must depend on public interfaces rather than internal implementation details.
+Packages and modules must depend on public interfaces rather than internal implementation details.
+
+**Progressive Architecture**
+
+Additional packages, services, and infrastructure components should be introduced only when actual requirements justify them.
 
 ## 3. High-Level System Architecture
 
-ORDIN consists of three main applications:
+ORDIN consists of two main applications:
 
-1. Web Dashboard
-2. Management API
-3. API Simulation Runtime
+1. Web Dashboard.
+2. Backend Server.
 
-Supporting infrastructure includes PostgreSQL, Nginx, and shared internal packages.
+The Backend Server contains:
+
+1. Management Module.
+2. Runtime Module.
+
+Supporting infrastructure includes PostgreSQL and Docker Compose.
+
+Future production deployments may introduce Nginx as a reverse proxy.
+
+### High-Level Architecture
 
 ```mermaid
 flowchart TB
-    Client[Developer / External Application]
-
-    subgraph Infrastructure
-        Proxy[Nginx Reverse Proxy]
-        DB[(PostgreSQL)]
-    end
+    Developer[Developer]
+    External[External Application]
 
     subgraph Applications
         Web[Next.js Dashboard]
-        API[Fastify Management API]
-        Runtime[Fastify Simulation Runtime]
+
+        subgraph Server[Fastify Backend Server]
+            Management[Management Module]
+            Runtime[Runtime Module]
+        end
     end
 
-    subgraph SharedPackages
+    subgraph Packages
         Domain[Domain]
         Database[Database]
-        Matcher[Request Matcher]
-        Scenario[Scenario Engine]
-        Response[Response Engine]
-        Shared[Shared Types and Utilities]
+        Shared[Shared]
     end
 
-    Client --> Proxy
+    DB[(PostgreSQL)]
 
-    Proxy --> Web
-    Proxy --> API
-    Proxy --> Runtime
+    Developer --> Web
+    Web --> Management
 
-    Web --> API
-    API --> DB
-    Runtime --> DB
+    External --> Runtime
 
-    API --> Domain
-    API --> Database
+    Management --> Domain
+    Management --> Database
+    Management --> Shared
 
     Runtime --> Domain
     Runtime --> Database
-    Runtime --> Matcher
-    Runtime --> Scenario
-    Runtime --> Response
+    Runtime --> Shared
 
-    Matcher --> Domain
-    Scenario --> Domain
-    Response --> Domain
+    Database --> DB
 ```
+
+The Dashboard communicates with the Management Module through HTTP.
+
+External applications communicate directly with the Runtime Module through HTTP.
+
+Both backend modules use the shared database package to access PostgreSQL.
+
+The Management Module defines virtual API configurations.
+
+The Runtime Module executes those configurations when external applications send requests.
 
 ## 4. Application Architecture
 
@@ -142,12 +165,13 @@ Core capabilities:
 - Project management.
 - Endpoint management.
 - Scenario configuration.
+- Visual Scenario Editor.
 - JSON response editing.
 - Chaos configuration.
 - Request Inspector.
 - Runtime activity monitoring.
 
-The Dashboard communicates with the Management API through HTTP.
+The Dashboard communicates with the Management Module through HTTP.
 
 It must not access the database directly.
 
@@ -155,9 +179,11 @@ It must not execute scenario transitions itself.
 
 All business operations are performed through the backend.
 
-### 4.2 Management API
+The Visual Scenario Editor is a frontend interface for configuring scenario behavior. Scenario execution remains the responsibility of the backend Runtime Module.
 
-**Location:** `apps/api`
+### 4.2 Backend Server
+
+**Location:** `apps/server`
 
 **Technology:**
 
@@ -168,90 +194,105 @@ All business operations are performed through the backend.
 
 **Responsibilities:**
 
-The Management API handles configuration and administrative operations.
+The Backend Server hosts the Management and Runtime modules.
+
+It provides the application entry point, shared infrastructure integrations, HTTP server lifecycle, and module registration.
+
+The initial backend structure:
+
+```text
+apps/server/
+└── src/
+    ├── modules/
+    │   ├── management/
+    │   └── runtime/
+    ├── plugins/
+    ├── routes/
+    └── server.ts
+```
+
+The Backend Server must maintain clear boundaries between Management and Runtime responsibilities.
+
+Both modules operate within the same process but expose separate HTTP route groups and internal interfaces.
+
+### 4.3 Management Module
+
+**Location:** `apps/server/src/modules/management`
+
+**Responsibilities:**
+
+The Management Module handles configuration and administrative operations.
 
 Core capabilities:
 
 - Authentication and authorization.
-- Project CRUD operations.
-- Endpoint CRUD operations.
+- Project management.
+- Endpoint management.
 - Scenario management.
-- Scenario step management.
+- Scenario Step management.
 - Chaos configuration management.
 - Runtime configuration management.
 - Request history retrieval.
 
-The Management API owns the application-facing management interface.
-
-It validates incoming requests, applies authorization rules, invokes domain operations, and persists configuration changes.
+The Management Module validates incoming requests, applies authorization rules, invokes domain operations, and persists configuration changes.
 
 It must not contain the HTTP simulation execution pipeline.
 
-### 4.3 API Simulation Runtime
+It is the primary backend interface used by the Web Dashboard.
 
-**Location:** `apps/runtime`
+### 4.4 Runtime Module
 
-**Technology:**
-
-- Fastify
-- TypeScript
-- Prisma
-- Zod
+**Location:** `apps/server/src/modules/runtime`
 
 **Responsibilities:**
 
-The Runtime handles incoming requests from external applications and generates simulated HTTP responses.
+The Runtime Module handles incoming requests from external applications and generates simulated HTTP responses.
 
 It is the execution environment for virtual APIs.
 
 Core capabilities:
 
 - Resolve project runtime identifiers.
-- Match incoming HTTP requests.
+- Match incoming HTTP requests against configured endpoints.
 - Load endpoint configurations.
 - Resolve simulation sessions.
-- Execute scenario transitions.
+- Select scenarios.
+- Execute scenario steps.
+- Maintain scenario execution state.
 - Generate HTTP responses.
 - Apply chaos configurations.
 - Record request executions.
 - Handle runtime errors.
 
-The Runtime must operate independently of the Dashboard.
+The Runtime Module must operate independently of the Dashboard.
 
 A developer should be able to use a configured virtual API without opening the management interface.
 
+Runtime processing must not depend on the availability of the Management Module's HTTP routes.
+
 ## 5. Monorepo Structure
 
-The repository uses pnpm workspaces for package management and Turborepo for task orchestration.
+The repository uses Bun Workspaces for package management and Turborepo for task orchestration.
 
-Proposed structure:
+Current and planned structure:
 
 ```text
-ordin/
+ORDIN/
 │
 ├── apps/
 │   ├── web/
 │   │   ├── src/
 │   │   ├── public/
-│   │   ├── Dockerfile
 │   │   └── package.json
 │   │
-│   ├── api/
-│   │   ├── src/
-│   │   │   ├── modules/
-│   │   │   ├── plugins/
-│   │   │   ├── routes/
-│   │   │   └── server.ts
-│   │   ├── Dockerfile
-│   │   └── package.json
-│   │
-│   └── runtime/
+│   └── server/
 │       ├── src/
 │       │   ├── modules/
-│       │   ├── pipeline/
+│       │   │   ├── management/
+│       │   │   └── runtime/
 │       │   ├── plugins/
+│       │   ├── routes/
 │       │   └── server.ts
-│       ├── Dockerfile
 │       └── package.json
 │
 ├── packages/
@@ -266,50 +307,41 @@ ordin/
 │   │   ├── src/
 │   │   └── package.json
 │   │
-│   ├── request-matcher/
-│   │   ├── src/
-│   │   └── package.json
-│   │
-│   ├── scenario-engine/
-│   │   ├── src/
-│   │   └── package.json
-│   │
-│   ├── response-engine/
-│   │   ├── src/
-│   │   └── package.json
-│   │
-│   ├── shared/
-│   │   ├── src/
-│   │   └── package.json
-│   │
-│   └── config/
-│       ├── eslint/
-│       ├── typescript/
+│   └── shared/
+│       ├── src/
 │       └── package.json
 │
 ├── infrastructure/
-│   ├── docker/
-│   └── nginx/
-│       └── nginx.conf
+│   └── docker/
+│       └── compose.yaml
 │
 ├── docs/
 │   ├── product/
 │   ├── architecture/
 │   │   └── decisions/
-│   └── engineering/
+│   └── planning/
 │
-├── docker-compose.yml
-├── docker-compose.prod.yml
-├── pnpm-workspace.yaml
-├── turbo.json
 ├── package.json
-├── tsconfig.json
+├── bun.lock
+├── turbo.json
+├── tsconfig.base.json
+├── eslint.config.js
+├── .prettierrc.json
 ├── .env.example
-├── .gitignore
-└── README.md
+└── .gitignore
 ```
 
-This structure represents the intended architecture. Additional packages should be introduced only when they have a clear responsibility and meaningful dependency boundary.
+This structure represents the current architectural direction.
+
+Additional packages should be introduced only when they have a clear responsibility and meaningful dependency boundary.
+
+The following capabilities may become separate packages later:
+
+- Request Matcher.
+- Scenario Engine.
+- Response Engine.
+
+They are not required as separate packages during the initial infrastructure setup.
 
 ## 6. Internal Package Responsibilities
 
@@ -343,58 +375,9 @@ Responsibilities:
 
 Database access should be exposed through explicit interfaces or repository implementations.
 
-Applications should not independently initialize Prisma clients.
+Backend modules must use the shared database package rather than independently initializing Prisma clients.
 
-### 6.3 @ordin/request-matcher
-
-Responsible for matching incoming HTTP requests against configured endpoint definitions.
-
-Responsibilities:
-
-- HTTP method matching.
-- Path normalization.
-- Static and parameterized route matching.
-- Query parameter matching.
-- Header matching.
-- Deterministic route precedence.
-- Ambiguous route detection.
-
-The matcher must be independent of Fastify route registration.
-
-ORDIN needs to match virtual routes dynamically at runtime, not register every user-defined endpoint as a permanent Fastify route.
-
-### 6.4 @ordin/scenario-engine
-
-Responsible for stateful scenario execution.
-
-Responsibilities:
-
-- Resolve the current scenario step.
-- Reserve execution transitions.
-- Advance scenario state.
-- Handle completion behavior.
-- Reset simulation sessions.
-- Enforce execution invariants.
-- Coordinate concurrency-safe state transitions.
-
-The engine should expose a defined execution interface rather than exposing internal persistence operations.
-
-### 6.5 @ordin/response-engine
-
-Responsible for constructing simulated HTTP responses.
-
-Responsibilities:
-
-- Resolve response templates.
-- Substitute supported request variables.
-- Generate response bodies.
-- Configure status codes.
-- Configure response headers.
-- Validate response configuration.
-
-Arbitrary code execution is not supported in the initial version.
-
-### 6.6 @ordin/shared
+### 6.3 @ordin/shared
 
 Contains reusable infrastructure-independent utilities and shared contracts.
 
@@ -408,17 +391,6 @@ Examples:
 
 This package must not become a dumping ground for unrelated functionality.
 
-### 6.7 @ordin/config
-
-Contains shared development and tooling configurations.
-
-Examples:
-
-- TypeScript configurations.
-- ESLint configurations.
-- Formatting conventions.
-- Shared build configuration.
-
 ## 7. Dependency Boundaries
 
 Dependencies must follow a controlled direction.
@@ -426,32 +398,27 @@ Dependencies must follow a controlled direction.
 ```mermaid
 flowchart TD
     Web[apps/web]
-    API[apps/api]
-    Runtime[apps/runtime]
+    Server[apps/server]
+
+    Management[Management Module]
+    Runtime[Runtime Module]
 
     Domain[packages/domain]
     Database[packages/database]
-    Matcher[packages/request-matcher]
-    Scenario[packages/scenario-engine]
-    Response[packages/response-engine]
     Shared[packages/shared]
 
-    Web --> Shared
+    Web --> Management
 
-    API --> Domain
-    API --> Database
-    API --> Shared
+    Server --> Management
+    Server --> Runtime
+
+    Management --> Domain
+    Management --> Database
+    Management --> Shared
 
     Runtime --> Domain
     Runtime --> Database
-    Runtime --> Matcher
-    Runtime --> Scenario
-    Runtime --> Response
     Runtime --> Shared
-
-    Matcher --> Domain
-    Scenario --> Domain
-    Response --> Domain
 
     Database --> Domain
 ```
@@ -459,12 +426,14 @@ flowchart TD
 Rules:
 
 1. Domain must not depend on application or infrastructure packages.
-2. Scenario Engine must not depend on Fastify.
-3. Request Matcher must not depend on the Runtime application.
-4. Response Engine must not depend on HTTP server implementations.
-5. Web Dashboard must not import backend database implementations.
-6. Applications must use package public exports.
-7. Circular package dependencies are prohibited.
+2. Runtime must not depend on Management implementation details.
+3. Management must not execute Runtime scenario transitions directly.
+4. Domain logic must remain independent of Fastify.
+5. Database access must be provided through the shared database package.
+6. Web Dashboard must not import backend database implementations.
+7. Applications and modules must use public interfaces.
+8. Circular package dependencies are prohibited.
+9. Future engines must remain independent of HTTP server implementations.
 
 Package boundaries should be enforced through TypeScript project conventions, linting, and dependency checks.
 
@@ -479,12 +448,14 @@ flowchart TD
     C[Validate Runtime Access]
     D[Normalize Request]
     E[Match Endpoint]
-    F[Resolve Simulation Session]
-    G[Execute Scenario]
-    H[Generate Response]
-    I[Apply Chaos Configuration]
-    J[Persist Execution Record]
-    K[Return HTTP Response]
+    F[Resolve Scenario]
+    G[Resolve Simulation Session]
+    H[Resolve Scenario Execution]
+    I[Execute Scenario Step]
+    J[Generate Response]
+    K[Apply Chaos Configuration]
+    L[Persist Execution Record]
+    M[Return HTTP Response]
 
     A --> B --> C --> D --> E
     E --> F
@@ -493,6 +464,8 @@ flowchart TD
     H --> I
     I --> J
     J --> K
+    K --> L
+    L --> M
 ```
 
 ### Pipeline Stages
@@ -511,33 +484,51 @@ Normalize the method, path, query parameters, and relevant headers.
 
 **4. Endpoint Matching**
 
-Find the endpoint configuration that matches the incoming request.
+Find the endpoint configuration that matches the incoming HTTP method and path.
 
-**5. Session Resolution**
+**5. Scenario Resolution**
 
-Resolve or create the appropriate SimulationSession.
+Determine which Scenario should handle the incoming request.
 
-**6. Scenario Execution**
+An Endpoint can contain multiple Scenarios.
 
-Determine the response step and perform the state transition atomically.
+The scenario selection mechanism must be defined by the runtime configuration and request matching rules.
 
-**7. Response Generation**
+**6. Session Resolution**
 
-Generate the response body, headers, and status code.
+Resolve the Simulation Session associated with the incoming request.
 
-**8. Chaos Simulation**
+The session identifies an isolated simulation context.
+
+**7. Scenario Execution Resolution**
+
+Retrieve or initialize the Scenario Execution associated with the selected Scenario and Simulation Session.
+
+**8. Scenario Execution**
+
+Determine the current Scenario Step and perform the appropriate state transition.
+
+For the initial MVP, Scenario Steps are executed sequentially.
+
+State transitions must be concurrency-safe.
+
+**9. Response Generation**
+
+Generate the response body, headers, and status code using the selected Scenario Step.
+
+**10. Chaos Simulation**
 
 Apply configured delays or simulated failures.
 
-**9. Execution Recording**
+**11. Execution Recording**
 
-Record the request and its resulting response metadata.
+Record the incoming request and resulting response metadata.
 
-**10. HTTP Response**
+**12. HTTP Response**
 
-Return the generated response to the external client.
+Return the generated response to the external application.
 
-Error paths must be defined for unmatched endpoints, invalid configurations, expired sessions, and internal execution failures.
+Error paths must be defined for unmatched endpoints, invalid configurations, ambiguous scenario selection, expired sessions, and internal execution failures.
 
 ## 9. Database Architecture
 
@@ -561,6 +552,7 @@ Initial logical separation:
 ### Runtime Data
 
 - SimulationSessions
+- ScenarioExecutions
 - RequestExecutions
 
 Configuration and runtime data may initially share the same PostgreSQL database while remaining separated through domain boundaries and access interfaces.
@@ -569,7 +561,7 @@ Configuration and runtime data may initially share the same PostgreSQL database 
 
 Scenario transitions require database transactions.
 
-The initial implementation should use transaction-safe row-level locking or an equivalent concurrency-control mechanism.
+The initial implementation should use transaction-safe concurrency control, such as row-level locking or an equivalent strategy.
 
 A transaction must ensure that:
 
@@ -577,26 +569,32 @@ A transaction must ensure that:
 - The selected step is reserved exactly once.
 - The state transition is committed atomically.
 - Concurrent requests cannot corrupt the execution sequence.
+- Independent Simulation Sessions cannot affect each other's state.
 
 ### Database Connection Management
 
-Each application should use a controlled database client lifecycle.
+The shared database package must provide controlled Prisma Client initialization and predictable connection handling.
 
-The shared database package must prevent unnecessary Prisma Client instances and provide predictable connection handling.
+Applications and modules must not create unnecessary independent Prisma Client instances.
 
 ## 10. Infrastructure Architecture
 
-ORDIN uses Docker Compose to manage the development environment.
+ORDIN uses Docker Compose to manage its infrastructure.
 
-Initial services:
+### Initial Infrastructure
 
-| Service  | Responsibility     |
-| -------- | ------------------ |
-| nginx    | Reverse proxy      |
-| web      | Next.js Dashboard  |
-| api      | Management API     |
-| runtime  | Simulation Runtime |
-| postgres | Primary database   |
+| Service | Responsibility |
+|---|---|
+| postgres | Primary relational database |
+
+### Planned Application Services
+
+| Service | Responsibility |
+|---|---|
+| web | Next.js Dashboard |
+| server | Fastify Backend Server |
+
+Nginx may be introduced as a reverse proxy when preparing the complete production deployment.
 
 Redis is intentionally excluded from the initial infrastructure.
 
@@ -606,7 +604,7 @@ It may be introduced when a concrete requirement emerges, such as distributed ru
 
 The development environment should support:
 
-- Starting the complete platform with one command.
+- Starting infrastructure through Docker Compose.
 - Running applications independently when necessary.
 - Persistent PostgreSQL storage.
 - Environment-based configuration.
@@ -618,59 +616,54 @@ The development environment should support:
 
 Production deployment should use:
 
-- Separate application containers.
-- Production-optimized builds.
+- Production-optimized application builds.
 - Explicit environment configuration.
 - Persistent database storage.
 - Database migration execution.
 - Health checks.
 - Restart policies.
 - Controlled logging.
-- Nginx reverse proxy.
+- Reverse proxy when required.
 
 The production environment must not depend on development-only volume mounts or development servers.
 
 ## 11. Reverse Proxy Architecture
 
-Nginx acts as the external entry point for ORDIN.
+Nginx is a planned reverse proxy for production deployment.
 
-Proposed routing:
+The proposed public routing structure is:
 
-| Route    | Destination            |
-| -------- | ---------------------- |
-| `/`      | Web Dashboard          |
-| `/api/*` | Management API         |
-| `/v1/*`  | API Simulation Runtime |
+| Route | Destination |
+|---|---|
+| `/` | Web Dashboard |
+| `/api/*` | Management Module |
+| `/{projectSlug}/v1/*` | Runtime Module |
 
-Example:
+Example virtual API:
 
-```nginx
-server {
-    listen 80;
-
-    location / {
-        proxy_pass http://web:3000;
-    }
-
-    location /api/ {
-        proxy_pass http://api:4000;
-    }
-
-    location /v1/ {
-        proxy_pass http://runtime:5000;
-    }
-}
+```http
+POST https://ordin.dev/storewin/v1/orders
 ```
 
-The production configuration must also handle HTTPS, request size limits, proxy timeouts, forwarded headers, and appropriate rate limiting.
+The Runtime Module resolves the project using its unique runtime identifier and matches the remaining request path against the project's configured endpoints.
 
-Runtime requests must preserve the original HTTP method, path, query string, and relevant headers.
+The exact routing implementation must preserve:
 
-The runtime must not trust forwarded client IP headers unless they are supplied by a trusted proxy.
+- Original HTTP method.
+- Request path.
+- Query parameters.
+- Relevant request headers.
+- Request body.
+
+The production configuration must handle HTTPS, request size limits, proxy timeouts, forwarded headers, and appropriate rate limiting.
+
+The Runtime must not trust forwarded client IP headers unless they are supplied by a trusted proxy.
+
+Nginx is not required for the initial local development setup.
 
 ## 12. API Communication
 
-### Dashboard to Management API
+### Dashboard to Management Module
 
 Communication method: HTTP / JSON.
 
@@ -680,19 +673,21 @@ Responsibilities:
 - Project operations.
 - Endpoint configuration.
 - Scenario configuration.
+- Chaos configuration.
 - Request history retrieval.
 
-### External Application to Runtime
+### External Application to Runtime Module
 
 Communication method: HTTP.
 
 Responsibilities:
 
 - Execute virtual API requests.
+- Identify the target project.
 - Pass simulation session identifiers.
-- Receive simulated responses.
+- Receive simulated HTTP responses.
 
-### Runtime to PostgreSQL
+### Runtime Module to PostgreSQL
 
 Communication method: Prisma / PostgreSQL.
 
@@ -700,6 +695,7 @@ Responsibilities:
 
 - Load API configuration.
 - Resolve simulation sessions.
+- Retrieve scenario execution state.
 - Commit scenario transitions.
 - Persist execution records.
 
@@ -709,15 +705,15 @@ The Request Inspector should support near-real-time updates.
 
 The initial implementation may use WebSocket or Server-Sent Events.
 
-The final transport choice should be made after evaluating the event delivery and reconnection requirements.
+The final transport choice should be made after evaluating event delivery and reconnection requirements.
 
 The runtime execution pipeline must not depend on an active Dashboard connection.
 
 ## 13. Authentication and Security Boundaries
 
-The Management API requires authenticated access for user-owned resources.
+The Management Module requires authenticated access for user-owned resources.
 
-The Runtime is publicly reachable by design, but public reachability must not imply unrestricted administrative access.
+The Runtime Module is publicly reachable by design, but public reachability must not imply unrestricted administrative access.
 
 Security requirements:
 
@@ -730,13 +726,13 @@ Security requirements:
 - Prevent arbitrary code execution.
 - Redact sensitive request headers before logging.
 - Keep credentials outside the Git repository.
-- Restrict database access to trusted application containers.
+- Restrict database access to trusted application components.
 
 Runtime session identifiers are not authentication credentials and must not be treated as proof of user identity.
 
 ## 14. Error Handling and Observability
 
-Each application should provide:
+The Backend Server should provide:
 
 - Structured logs.
 - Consistent error formats.
@@ -744,11 +740,13 @@ Each application should provide:
 - Readiness checks.
 - Request correlation identifiers.
 
-The Runtime should additionally record:
+The Runtime Module should additionally record:
 
 - Project identifier.
 - Endpoint identifier when matched.
 - Simulation session identifier when available.
+- Scenario identifier when selected.
+- Scenario execution identifier.
 - Selected scenario step.
 - Execution duration.
 - Response status.
@@ -764,19 +762,23 @@ Health endpoints should distinguish application liveness from database readiness
 
 Focus on isolated business logic:
 
-- Request Matcher.
-- Scenario Engine.
-- Response Engine.
 - Domain invariants.
+- Endpoint matching.
+- Scenario selection.
+- Scenario execution.
+- Response generation.
 - Template resolution.
+- Chaos configuration.
 
 ### Integration Tests
 
 Validate interactions with PostgreSQL:
 
 - Repository operations.
+- Project and endpoint persistence.
+- Scenario configuration.
 - Session creation.
-- Scenario transitions.
+- Scenario execution state.
 - Database transactions.
 - Concurrent execution.
 
@@ -784,9 +786,12 @@ Validate interactions with PostgreSQL:
 
 Validate the complete HTTP execution pipeline:
 
-- Endpoint resolution.
+- Project resolution.
+- Endpoint matching.
+- Scenario selection.
 - Dynamic response generation.
 - Stateful scenario execution.
+- Independent Simulation Sessions.
 - Chaos simulation.
 - Error handling.
 - Request logging.
@@ -795,25 +800,36 @@ Validate the complete HTTP execution pipeline:
 
 Validate the complete user workflow:
 
-1. Create a project.
-2. Create an endpoint.
-3. Configure a scenario.
-4. Start the virtual API.
-5. Send HTTP requests.
-6. Inspect generated responses.
-7. Verify request history.
+1. Create a Project.
+2. Create an Endpoint.
+3. Create one or more Scenarios.
+4. Configure Scenario Steps.
+5. Start using the virtual API.
+6. Send HTTP requests.
+7. Verify generated responses.
+8. Inspect request history.
 
 Concurrency tests must verify that parallel requests do not cause duplicate or invalid scenario transitions.
 
 ## 16. Build and Development Tooling
 
-**Package Manager:** pnpm
+**Package Manager:** Bun
+
+**Workspace Management:** Bun Workspaces
 
 **Monorepo Orchestration:** Turborepo
 
 **Language:** TypeScript
 
-**Runtime:** Node.js
+**Application Runtime:** Node.js
+
+**Frontend:** Next.js
+
+**Backend:** Fastify
+
+**Database:** PostgreSQL
+
+**ORM:** Prisma
 
 **Containerization:** Docker
 
@@ -831,10 +847,8 @@ Proposed root scripts:
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "test": "turbo run test",
-    "docker:up": "docker compose up --build",
-    "docker:down": "docker compose down",
-    "db:generate": "pnpm --filter @ordin/database db:generate",
-    "db:migrate": "pnpm --filter @ordin/database db:migrate"
+    "docker:up": "docker compose --env-file .env -f infrastructure/docker/compose.yaml up -d",
+    "docker:down": "docker compose --env-file .env -f infrastructure/docker/compose.yaml down"
   }
 }
 ```
@@ -843,42 +857,49 @@ The exact commands should be aligned with the package scripts as implementation 
 
 ## 17. Deployment Model
 
-The initial deployment model consists of one ORDIN environment with multiple application containers and one PostgreSQL instance.
+The initial deployment model consists of one ORDIN environment with separate Web Dashboard and Backend Server application processes and one PostgreSQL instance.
 
 ```mermaid
 flowchart TB
     Internet[Internet]
-    Nginx[Nginx]
 
-    subgraph DockerEnvironment[ORDIN Docker Environment]
-        Web[Web Container]
-        API[Management API Container]
-        Runtime[Runtime Container]
-        Postgres[(PostgreSQL Container)]
+    subgraph ORDIN
+        Web[Next.js Web]
+        Server[Fastify Backend Server]
+
+        Management[Management Module]
+        Runtime[Runtime Module]
+
+        DB[(PostgreSQL)]
+
+        Server --> Management
+        Server --> Runtime
+
+        Management --> DB
+        Runtime --> DB
     end
 
-    Internet --> Nginx
-
-    Nginx --> Web
-    Nginx --> API
-    Nginx --> Runtime
-
-    API --> Postgres
-    Runtime --> Postgres
+    Internet --> Web
+    Internet --> Server
 ```
 
-This architecture provides process isolation and independent application deployment while retaining a simple operational model.
+This architecture provides application-level separation while retaining a simple operational model.
 
-Horizontal Runtime scaling may be introduced later, provided scenario transitions remain safe across multiple runtime instances.
+The Management and Runtime modules share the Backend Server process in the initial deployment.
+
+Independent Runtime deployment and horizontal scaling may be introduced later, provided scenario transitions remain safe across multiple runtime instances.
 
 ## 18. Future Architectural Extensions
 
 The following capabilities are not required for the initial version:
 
+- Separate Runtime application.
 - Redis for distributed coordination and caching.
 - Background job processing.
 - Event-driven request inspection.
-- Runtime configuration versioning.
+- Scenario versioning.
+- Advanced graph-based scenario execution.
+- Advanced conditional transitions.
 - Horizontal Runtime scaling.
 - Multi-region deployment.
 - OpenAPI import.
@@ -890,28 +911,34 @@ Any new infrastructure component must solve a demonstrated architectural require
 
 ## 19. Architecture Decision Summary
 
-| Decision              | Selected Approach            |
-| --------------------- | ---------------------------- |
-| Architectural style   | Modular Monolith             |
-| Repository structure  | Monorepo                     |
-| Package manager       | pnpm                         |
-| Build orchestration   | Turborepo                    |
-| Frontend              | Next.js                      |
-| Backend               | Fastify                      |
-| Runtime               | Separate Fastify application |
-| Database              | PostgreSQL                   |
-| ORM                   | Prisma                       |
-| Validation            | Zod                          |
-| Infrastructure        | Docker Compose               |
-| Reverse proxy         | Nginx                        |
-| Cache / coordination  | No Redis initially           |
-| Communication         | HTTP / JSON                  |
-| Internal architecture | Domain-oriented packages     |
+| Decision | Selected Approach |
+|---|---|
+| Architectural style | Modular Monolith |
+| Repository structure | Monorepo |
+| Package manager | Bun |
+| Workspace management | Bun Workspaces |
+| Build orchestration | Turborepo |
+| Frontend | Next.js |
+| Backend | Fastify |
+| Backend applications | Single Server |
+| Backend modules | Management and Runtime |
+| Database | PostgreSQL |
+| ORM | Prisma |
+| Validation | Zod |
+| Infrastructure | Docker Compose |
+| Reverse proxy | Nginx (planned) |
+| Cache / coordination | No Redis initially |
+| Communication | HTTP / JSON |
+| Internal architecture | Domain-oriented modules and packages |
 
 ## 20. Architectural Goal
 
-ORDIN should provide a modular, reproducible, and independently executable API simulation environment.
+ORDIN should provide a modular, reproducible, and reliable API simulation environment.
 
-The architecture must allow developers to manage virtual APIs, execute realistic backend scenarios, and inspect runtime behavior without introducing unnecessary infrastructure complexity.
+The architecture must allow developers to create virtual API projects, configure endpoints, define multiple scenarios, simulate realistic backend behavior, and inspect runtime execution without implementing a real backend.
+
+The Runtime must support isolated simulation sessions and predictable scenario execution.
+
+The system should evolve through explicit architectural decisions rather than introducing unnecessary infrastructure complexity.
 
 **Build a modular system with a reliable simulation runtime, not a distributed system for the sake of having one.**

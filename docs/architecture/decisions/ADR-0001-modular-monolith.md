@@ -1,7 +1,7 @@
 # ADR-0001: Modular Monolith Architecture
 
-**Status:** Proposed  
-**Date:** 2026-12-11  
+**Status:** Accepted  
+**Date:** 2026-12-12  
 **Decision Makers:** ORDIN Development Team  
 **Category:** Architecture
 
@@ -9,15 +9,24 @@
 
 ORDIN is an API Simulation Platform designed to create, configure, and execute virtual APIs with stateful behavior.
 
-The platform requires several independent application components:
+The platform requires two primary applications:
 
 - Web Dashboard for managing virtual APIs.
-- Management API for configuration and administrative operations.
-- Simulation Runtime for processing external HTTP requests.
-- Shared packages containing domain logic and simulation engines.
-- PostgreSQL for persistent storage.
+- Backend Server for management operations and API simulation execution.
 
-The architecture must support independent application execution while keeping development, testing, and deployment manageable.
+The backend contains two distinct business modules:
+
+- Management Module for configuration and administrative operations.
+- Runtime Module for processing external HTTP requests and executing simulation scenarios.
+
+The platform also requires:
+
+- Shared packages containing domain logic and reusable functionality.
+- PostgreSQL for persistent storage.
+- Docker-first infrastructure.
+- A Monorepo structure for application and package management.
+
+The architecture must maintain clear domain boundaries while keeping development, testing, and deployment manageable.
 
 Several architectural approaches were considered:
 
@@ -25,7 +34,7 @@ Several architectural approaches were considered:
 - Modular monolith.
 - Microservices architecture.
 
-The project also requires a Monorepo structure and Docker-first development workflow.
+The project requires an architecture that supports future evolution without introducing unnecessary distributed-system complexity at the initial stage.
 
 ## 2. Decision
 
@@ -36,24 +45,47 @@ The repository will contain independently executable applications and reusable i
 The initial applications will be:
 
 1. `apps/web` — Next.js Dashboard.
-2. `apps/api` — Fastify Management API.
-3. `apps/runtime` — Fastify API Simulation Runtime.
+2. `apps/server` — Fastify Backend Server.
 
-Shared business logic will be organized into packages under `packages/`.
+The Backend Server will contain two logically independent modules:
 
-Applications will communicate through explicit interfaces and shared packages where appropriate.
+- `management` — responsible for API configuration and administrative operations.
+- `runtime` — responsible for processing external HTTP requests and executing virtual API behavior.
 
-All applications will use a common PostgreSQL database through the shared database package.
+Both modules will operate within the same backend application and share the application lifecycle and infrastructure.
 
-Docker Compose will provide the primary local development and infrastructure environment.
+The internal backend structure will follow:
 
-The initial system will not be decomposed into independently deployed microservices.
+```text
+apps/server/
+└── src/
+    ├── modules/
+    │   ├── management/
+    │   └── runtime/
+    ├── plugins/
+    ├── routes/
+    └── server.ts
+```
+
+Shared business logic and infrastructure capabilities will be organized into packages under `packages/`.
+
+Applications and modules must communicate through explicit interfaces and public package exports where appropriate.
+
+All database access will be provided through the shared `@ordin/database` package.
+
+PostgreSQL will serve as the primary persistent storage.
+
+Docker Compose will provide the local development and infrastructure environment.
+
+The initial system will not be decomposed into independently deployed microservices or separate backend applications.
+
+The Runtime Module must maintain a clear internal boundary so that it can potentially be extracted into an independent application if future operational requirements justify the change.
 
 ## 3. Alternatives Considered
 
 ### 3.1 Traditional Monolithic Application
 
-A single application would contain the Dashboard, Management API, and Runtime.
+A single application would contain the Dashboard, Management API, and Runtime without explicit architectural boundaries.
 
 **Advantages:**
 
@@ -63,31 +95,36 @@ A single application would contain the Dashboard, Management API, and Runtime.
 
 **Disadvantages:**
 
-- Runtime and management responsibilities become tightly coupled.
-- Independent application execution becomes difficult.
-- Runtime-specific scaling and deployment are less flexible.
-- Domain boundaries are harder to enforce.
+- Management and Runtime responsibilities become tightly coupled.
+- Business logic boundaries are harder to enforce.
+- Runtime-specific behavior can become mixed with management operations.
+- Future extraction of independent components becomes more difficult.
 
 **Decision:** Rejected.
 
 ### 3.2 Modular Monolith
 
-Multiple applications and internal packages are maintained within one repository.
+Multiple applications and logically separated modules are maintained within one repository.
+
+The Web Dashboard and Backend Server operate as separate applications, while Management and Runtime remain separate modules within the Backend Server.
 
 **Advantages:**
 
 - Clear separation of responsibilities.
+- Explicit domain boundaries.
 - Shared business logic.
-- Independent application processes.
+- Independent execution of the Web Dashboard and Backend Server.
 - Simpler deployment than microservices.
-- Easier testing of individual domain modules.
+- Easier testing of individual modules.
+- Possibility of extracting Runtime into a separate application later.
 - Suitable for gradual architectural evolution.
 
 **Disadvantages:**
 
 - Requires dependency discipline.
-- Shared packages need explicit public interfaces.
-- Database access must be carefully controlled.
+- Module boundaries must be maintained.
+- Shared package changes can affect multiple consumers.
+- Runtime and Management initially share the same backend process and deployment lifecycle.
 
 **Decision:** Accepted as the preferred architectural approach.
 
@@ -100,6 +137,7 @@ Each major domain would be implemented as an independently deployed service.
 - Independent deployment.
 - Independent scaling.
 - Strong service isolation.
+- Separate operational lifecycles.
 
 **Disadvantages:**
 
@@ -111,64 +149,83 @@ Each major domain would be implemented as an independently deployed service.
 
 **Decision:** Rejected for the initial version.
 
-Microservices may be reconsidered if actual scaling or isolation requirements justify the additional complexity.
+Microservices may be reconsidered if actual scaling, deployment, or isolation requirements justify the additional complexity.
 
 ## 4. Consequences
 
 ### Positive Consequences
 
-- Dashboard and Runtime can operate independently.
+- Web Dashboard and Backend Server operate as separate applications.
+- Management and Runtime maintain clear logical boundaries.
 - Core simulation logic remains reusable.
 - Domain boundaries can be enforced through package dependencies.
 - The system remains relatively simple to develop and deploy.
 - Docker Compose provides a reproducible environment.
-- Future extraction of selected modules into services remains possible.
+- Runtime can potentially be extracted without redesigning the entire domain.
+- Unnecessary distributed-system complexity is avoided during MVP development.
 
 ### Negative Consequences
 
-- Package boundaries require ongoing architectural discipline.
+- Backend modules share the same process and deployment lifecycle.
+- Module boundaries require ongoing architectural discipline.
 - Applications share the same primary database.
-- Shared package changes can affect multiple applications.
-- Independent scaling is limited by the initial deployment infrastructure.
+- Shared package changes can affect multiple consumers.
+- Independent Runtime scaling is not available in the initial deployment model.
+- Runtime failures must be handled carefully to avoid affecting Management operations.
 
 ## 5. Architectural Constraints
 
 The following rules must be maintained:
 
 1. Each application has its own entry point.
-2. Applications must not import internal implementation files from other applications.
-3. Shared business logic belongs in internal packages.
-4. Domain logic must remain independent of application frameworks.
-5. Scenario Engine must not depend on Fastify.
-6. Runtime must not depend on Dashboard availability.
-7. Database access must use the shared database package.
-8. Docker Compose must support the complete local development environment.
-9. Circular package dependencies are prohibited.
-10. Microservices must not be introduced without an explicit architectural decision.
+2. The initial system contains only `apps/web` and `apps/server`.
+3. Management and Runtime must remain separate modules within `apps/server`.
+4. Backend modules must not import internal implementation files from one another.
+5. Shared business logic belongs in internal packages.
+6. Domain logic must remain independent of application frameworks.
+7. Scenario execution logic must not depend on Fastify-specific implementations.
+8. Runtime request processing must not depend on Dashboard availability.
+9. Database access must use the shared `@ordin/database` package.
+10. Applications and packages must expose explicit public interfaces.
+11. Docker Compose must support the local development environment.
+12. Circular package dependencies are prohibited.
+13. Additional packages must be introduced only when they have a clear responsibility and meaningful dependency boundary.
+14. Separate backend applications and microservices must not be introduced without an explicit architectural decision.
 
 ## 6. Implementation Implications
 
 The repository will use:
 
-- pnpm Workspaces for package management.
+- Bun Workspaces for package management.
 - Turborepo for build and task orchestration.
 - TypeScript for application and package development.
+- Node.js as the application runtime.
 - Docker for containerization.
 - Docker Compose for local infrastructure.
 - PostgreSQL as the primary database.
 - Prisma as the database ORM.
+- Fastify as the backend HTTP framework.
+- Next.js for the Web Dashboard.
 
 The initial repository structure will follow the architecture defined in `SYSTEM_ARCHITECTURE.md`.
+
+The Backend Server will expose separate HTTP route groups for management operations and external runtime requests.
+
+The Runtime Module must remain internally isolated from Management implementation details.
+
+Future extraction of Runtime must not require rewriting core domain logic or scenario execution rules.
 
 ## 7. Review Conditions
 
 This decision may be revisited if:
 
 - Runtime requires independent horizontal scaling.
+- Runtime workloads interfere with Management operations.
+- Runtime requires a separate deployment lifecycle.
 - Database workloads require stronger isolation.
 - Application boundaries become operationally constrained.
+- The cost of maintaining the modular backend exceeds the benefits.
 - A domain requires independent deployment.
-- The cost of maintaining shared packages exceeds the benefits.
 
 Any architectural change must be documented through a subsequent ADR.
 
@@ -181,4 +238,4 @@ Any architectural change must be documented through a subsequent ADR.
 
 ---
 
-**Final Decision:** ORDIN will begin as a Modular Monolith within a Docker-first Monorepo.
+**Final Decision:** ORDIN will begin as a Modular Monolith within a Bun-based, Docker-first Monorepo, consisting of a Next.js Web Dashboard and a Fastify Backend Server with separate Management and Runtime modules.

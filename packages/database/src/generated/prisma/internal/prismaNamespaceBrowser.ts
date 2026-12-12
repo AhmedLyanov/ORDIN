@@ -110,6 +110,8 @@ export const ProjectScalarFieldEnum = {
   userId: 'userId',
   name: 'name',
   description: 'description',
+  slug: 'slug',
+  status: 'status',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
