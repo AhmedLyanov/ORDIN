@@ -57,6 +57,7 @@ The platform should provide control over:
 Developers who need a working API before the backend is ready.
 
 Typical use cases:
+
 - Building frontend interfaces independently.
 - Testing loading, success, empty, and error states.
 - Simulating authentication and authorization flows.

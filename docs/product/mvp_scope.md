@@ -37,6 +37,7 @@ The complete workflow must work without requiring users to write backend code.
 Provides basic organization for virtual API projects.
 
 **Features:**
+
 - Create API projects.
 - Rename projects.
 - Delete projects.
@@ -45,6 +46,7 @@ Provides basic organization for virtual API projects.
 - Configure project-level settings.
 
 **Out of scope:**
+
 - Team collaboration.
 - Role-based access control.
 - Complex workspace hierarchies.
@@ -54,6 +56,7 @@ Provides basic organization for virtual API projects.
 Allows developers to define virtual HTTP endpoints.
 
 **Features:**
+
 - Create, edit, and delete endpoints.
 - Configure HTTP methods:
   - GET
@@ -91,6 +94,7 @@ Response:
 Determines which endpoint configuration should handle an incoming request.
 
 **MVP matching capabilities:**
+
 - HTTP method matching.
 - URL path matching.
 - Path parameters.
@@ -124,6 +128,7 @@ The central execution component of ORDIN.
 Allows developers to define sequences of responses and simulate APIs that change their behavior over time.
 
 **MVP features:**
+
 - Create and edit scenarios.
 - Define ordered scenario steps.
 - Configure response data for each step.
@@ -140,15 +145,16 @@ Endpoint:
 
 Scenario:
 
-| Step | Response | Status |
-|---|---|---|
-| 1 | Order accepted | 201 |
-| 2 | Processing | 202 |
-| 3 | Completed | 200 |
+| Step | Response       | Status |
+| ---- | -------------- | ------ |
+| 1    | Order accepted | 201    |
+| 2    | Processing     | 202    |
+| 3    | Completed      | 200    |
 
 Each matching request advances the scenario to its next configured step.
 
 The scenario engine must define behavior for:
+
 - First request.
 - Subsequent requests.
 - Final scenario step.

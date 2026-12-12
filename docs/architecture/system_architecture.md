@@ -123,6 +123,7 @@ flowchart TB
 **Location:** `apps/web`
 
 **Technology:**
+
 - Next.js
 - React
 - TypeScript
@@ -159,6 +160,7 @@ All business operations are performed through the backend.
 **Location:** `apps/api`
 
 **Technology:**
+
 - Fastify
 - TypeScript
 - Zod
@@ -190,6 +192,7 @@ It must not contain the HTTP simulation execution pipeline.
 **Location:** `apps/runtime`
 
 **Technology:**
+
 - Fastify
 - TypeScript
 - Prisma
@@ -587,13 +590,13 @@ ORDIN uses Docker Compose to manage the development environment.
 
 Initial services:
 
-| Service | Responsibility |
-|---|---|
-| nginx | Reverse proxy |
-| web | Next.js Dashboard |
-| api | Management API |
-| runtime | Simulation Runtime |
-| postgres | Primary database |
+| Service  | Responsibility     |
+| -------- | ------------------ |
+| nginx    | Reverse proxy      |
+| web      | Next.js Dashboard  |
+| api      | Management API     |
+| runtime  | Simulation Runtime |
+| postgres | Primary database   |
 
 Redis is intentionally excluded from the initial infrastructure.
 
@@ -633,11 +636,11 @@ Nginx acts as the external entry point for ORDIN.
 
 Proposed routing:
 
-| Route | Destination |
-|---|---|
-| `/` | Web Dashboard |
-| `/api/*` | Management API |
-| `/v1/*` | API Simulation Runtime |
+| Route    | Destination            |
+| -------- | ---------------------- |
+| `/`      | Web Dashboard          |
+| `/api/*` | Management API         |
+| `/v1/*`  | API Simulation Runtime |
 
 Example:
 
@@ -887,23 +890,23 @@ Any new infrastructure component must solve a demonstrated architectural require
 
 ## 19. Architecture Decision Summary
 
-| Decision | Selected Approach |
-|---|---|
-| Architectural style | Modular Monolith |
-| Repository structure | Monorepo |
-| Package manager | pnpm |
-| Build orchestration | Turborepo |
-| Frontend | Next.js |
-| Backend | Fastify |
-| Runtime | Separate Fastify application |
-| Database | PostgreSQL |
-| ORM | Prisma |
-| Validation | Zod |
-| Infrastructure | Docker Compose |
-| Reverse proxy | Nginx |
-| Cache / coordination | No Redis initially |
-| Communication | HTTP / JSON |
-| Internal architecture | Domain-oriented packages |
+| Decision              | Selected Approach            |
+| --------------------- | ---------------------------- |
+| Architectural style   | Modular Monolith             |
+| Repository structure  | Monorepo                     |
+| Package manager       | pnpm                         |
+| Build orchestration   | Turborepo                    |
+| Frontend              | Next.js                      |
+| Backend               | Fastify                      |
+| Runtime               | Separate Fastify application |
+| Database              | PostgreSQL                   |
+| ORM                   | Prisma                       |
+| Validation            | Zod                          |
+| Infrastructure        | Docker Compose               |
+| Reverse proxy         | Nginx                        |
+| Cache / coordination  | No Redis initially           |
+| Communication         | HTTP / JSON                  |
+| Internal architecture | Domain-oriented packages     |
 
 ## 20. Architectural Goal
 

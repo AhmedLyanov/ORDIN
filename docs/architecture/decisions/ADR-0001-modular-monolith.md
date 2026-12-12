@@ -56,11 +56,13 @@ The initial system will not be decomposed into independently deployed microservi
 A single application would contain the Dashboard, Management API, and Runtime.
 
 **Advantages:**
+
 - Simple initial setup.
 - Fewer deployment components.
 - Straightforward local development.
 
 **Disadvantages:**
+
 - Runtime and management responsibilities become tightly coupled.
 - Independent application execution becomes difficult.
 - Runtime-specific scaling and deployment are less flexible.
@@ -73,6 +75,7 @@ A single application would contain the Dashboard, Management API, and Runtime.
 Multiple applications and internal packages are maintained within one repository.
 
 **Advantages:**
+
 - Clear separation of responsibilities.
 - Shared business logic.
 - Independent application processes.
@@ -81,6 +84,7 @@ Multiple applications and internal packages are maintained within one repository
 - Suitable for gradual architectural evolution.
 
 **Disadvantages:**
+
 - Requires dependency discipline.
 - Shared packages need explicit public interfaces.
 - Database access must be carefully controlled.
@@ -92,11 +96,13 @@ Multiple applications and internal packages are maintained within one repository
 Each major domain would be implemented as an independently deployed service.
 
 **Advantages:**
+
 - Independent deployment.
 - Independent scaling.
 - Strong service isolation.
 
 **Disadvantages:**
+
 - Additional infrastructure complexity.
 - Distributed communication overhead.
 - More complicated local development.

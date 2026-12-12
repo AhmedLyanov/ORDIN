@@ -53,6 +53,7 @@ The Runtime Domain executes that behavior when external applications send HTTP r
 Represents an authenticated ORDIN user.
 
 **Responsibilities:**
+
 - Own API projects.
 - Authenticate with the management platform.
 - Manage personal resources.
@@ -60,15 +61,16 @@ Represents an authenticated ORDIN user.
 
 **Attributes:**
 
-| Field | Type | Description |
-|---|---|---|
-| id | UUID | Unique user identifier |
-| email | String | User email |
-| passwordHash | String | Hashed password |
-| createdAt | DateTime | Creation timestamp |
-| updatedAt | DateTime | Last update timestamp |
+| Field        | Type     | Description            |
+| ------------ | -------- | ---------------------- |
+| id           | UUID     | Unique user identifier |
+| email        | String   | User email             |
+| passwordHash | String   | Hashed password        |
+| createdAt    | DateTime | Creation timestamp     |
+| updatedAt    | DateTime | Last update timestamp  |
 
 **Relationships:**
+
 - One User can own multiple Projects.
 
 ### 3.2 Project
@@ -78,6 +80,7 @@ Represents an isolated virtual API environment.
 A project contains endpoint definitions, scenarios, and runtime configurations.
 
 **Responsibilities:**
+
 - Organize API endpoints.
 - Provide a unique runtime identifier.
 - Define project-level runtime settings.
@@ -85,18 +88,19 @@ A project contains endpoint definitions, scenarios, and runtime configurations.
 
 **Attributes:**
 
-| Field | Type | Description |
-|---|---|---|
-| id | UUID | Unique project identifier |
-| ownerId | UUID | Project owner |
-| name | String | Project name |
-| description | String? | Optional description |
-| slug | String | Unique runtime identifier |
-| status | Enum | ACTIVE / ARCHIVED |
-| createdAt | DateTime | Creation timestamp |
-| updatedAt | DateTime | Last update timestamp |
+| Field       | Type     | Description               |
+| ----------- | -------- | ------------------------- |
+| id          | UUID     | Unique project identifier |
+| ownerId     | UUID     | Project owner             |
+| name        | String   | Project name              |
+| description | String?  | Optional description      |
+| slug        | String   | Unique runtime identifier |
+| status      | Enum     | ACTIVE / ARCHIVED         |
+| createdAt   | DateTime | Creation timestamp        |
+| updatedAt   | DateTime | Last update timestamp     |
 
 **Relationships:**
+
 - Belongs to one User.
 - Contains multiple Endpoints.
 - Contains multiple Scenarios.
@@ -104,4 +108,3 @@ A project contains endpoint definitions, scenarios, and runtime configurations.
 - Contains multiple Request Executions.
 
 ### 3.3 Endpoint
-
