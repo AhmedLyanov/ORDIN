@@ -1,0 +1,240 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum HttpMethod {
+  GET
+  POST
+  PUT
+  PATCH
+  DELETE
+  OPTIONS
+  HEAD
+}
+
+enum SimulationSessionStatus {
+  ACTIVE
+  EXPIRED
+  TERMINATED
+}
+
+enum ScenarioExecutionStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ScenarioStepType {
+  RESPONSE
+  ERROR
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique @db.VarChar(255)
+  passwordHash String     @db.VarChar(255)
+  status       UserStatus @default(ACTIVE)
+
+  authSessions AuthSession[]
+  projects     Project[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model AuthSession {
+  id        String @id @default(uuid()) @db.Uuid
+  userId    String @db.Uuid
+  tokenHash String @unique @db.VarChar(255)
+
+  userAgent String? @db.Text
+  ipAddress String? @db.VarChar(45)
+
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model Project {
+  id          String  @id @default(uuid()) @db.Uuid
+  userId      String  @db.Uuid
+  name        String  @db.VarChar(120)
+  description String? @db.Text
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoints          Endpoint[]
+  simulationSessions SimulationSession[]
+  requestLogs        RequestLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("projects")
+}
+
+model Endpoint {
+  id        String     @id @default(uuid()) @db.Uuid
+  projectId String     @db.Uuid
+  name      String     @db.VarChar(120)
+  path      String     @db.VarChar(500)
+  method    HttpMethod
+  isActive  Boolean    @default(true)
+
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scenarios   Scenario[]
+  requestLogs RequestLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([id, projectId])
+  @@unique([projectId, method, path])
+  @@index([projectId])
+  @@map("endpoints")
+}
+
+model Scenario {
+  id          String  @id @default(uuid()) @db.Uuid
+  endpointId  String  @db.Uuid
+  projectId   String  @db.Uuid
+  name        String  @db.VarChar(120)
+  description String? @db.Text
+  isDefault   Boolean @default(false)
+  isActive    Boolean @default(true)
+
+  endpoint Endpoint @relation(fields: [endpointId, projectId], references: [id, projectId], onDelete: Cascade)
+
+  steps              ScenarioStep[]
+  scenarioExecutions ScenarioExecution[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([id, projectId])
+  @@unique([endpointId, name])
+  @@index([endpointId])
+  @@index([projectId])
+  @@map("scenarios")
+}
+
+model ScenarioStep {
+  id         String           @id @default(uuid()) @db.Uuid
+  scenarioId String           @db.Uuid
+  order      Int
+  type       ScenarioStepType @default(RESPONSE)
+
+  statusCode      Int   @default(200)
+  responseBody    Json
+  responseHeaders Json?
+  delayMs         Int   @default(0)
+
+  scenario Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([scenarioId, order])
+  @@index([scenarioId])
+  @@map("scenario_steps")
+}
+
+model SimulationSession {
+  id        String                  @id @default(uuid()) @db.Uuid
+  projectId String                  @db.Uuid
+  tokenHash String                  @unique @db.VarChar(255)
+  status    SimulationSessionStatus @default(ACTIVE)
+
+  expiresAt    DateTime
+  terminatedAt DateTime?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  scenarioExecutions ScenarioExecution[]
+  requestLogs        RequestLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([id, projectId])
+  @@index([projectId])
+  @@index([status, expiresAt])
+  @@map("simulation_sessions")
+}
+
+model ScenarioExecution {
+  id                  String @id @default(uuid()) @db.Uuid
+  projectId           String @db.Uuid
+  simulationSessionId String @db.Uuid
+  scenarioId          String @db.Uuid
+
+  status           ScenarioExecutionStatus @default(RUNNING)
+  currentStepOrder Int                     @default(1)
+
+  simulationSession SimulationSession @relation(fields: [simulationSessionId, projectId], references: [id, projectId], onDelete: Cascade)
+  scenario          Scenario          @relation(fields: [scenarioId, projectId], references: [id, projectId], onDelete: Cascade)
+
+  requestLogs RequestLog[]
+
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([simulationSessionId, scenarioId])
+  @@index([projectId])
+  @@index([scenarioId])
+  @@map("scenario_executions")
+}
+
+model RequestLog {
+  id                  String  @id @default(uuid()) @db.Uuid
+  projectId           String  @db.Uuid
+  endpointId          String? @db.Uuid
+  simulationSessionId String? @db.Uuid
+  scenarioExecutionId String? @db.Uuid
+
+  method     String @db.VarChar(10)
+  path       String @db.VarChar(500)
+  statusCode Int
+  latencyMs  Int
+
+  requestHeaders  Json?
+  requestBody     Json?
+  responseHeaders Json?
+  responseBody    Json?
+
+  errorMessage String? @db.Text
+
+  project           Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  endpoint          Endpoint?          @relation(fields: [endpointId], references: [id], onDelete: SetNull)
+  simulationSession SimulationSession? @relation(fields: [simulationSessionId], references: [id], onDelete: SetNull)
+  scenarioExecution ScenarioExecution? @relation(fields: [scenarioExecutionId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([endpointId, createdAt])
+  @@index([simulationSessionId, createdAt])
+  @@index([scenarioExecutionId])
+  @@map("request_logs")
+}
